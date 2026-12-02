@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>F.B Sync Sound</title>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #e4e4e7;
+      font-family: monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      user-select: none;
+    }
+    button {
+      background: #18181b;
+      color: #38bdf8;
+      border: 2px solid #38bdf8;
+      padding: 20px 40px;
+      font-size: 20px;
+      font-family: monospace;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
+      transition: 0.15s;
+    }
+    button:active {
+      background: #38bdf8;
+      color: #09090b;
+      transform: scale(0.96);
+    }
+    #status {
+      margin-top: 20px;
+      font-size: 14px;
+      color: #71717a;
+      text-align: center;
+      padding: 0 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <button id="triggerBtn">PLAY SIGNAL</button>
+  <div id="status">Натисни будь-де по екрану, щоб увімкнути звук</div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    const firebaseConfig = {
+      databaseURL: "https://song-7de0f-default-rtdb.firebaseio.com/"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const signalRef = ref(db, 'trigger');
+
+    const statusEl = document.getElementById('status');
+    const btn = document.getElementById('triggerBtn');
+    let audioCtx = null;
+    let isFirstLoad = true;
+
+    // Розблокування звуку в браузері при першому дотику
+    document.body.addEventListener('click', () => {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        statusEl.textContent = "Звук активовано. Очікування сигналу...";
+        statusEl.style.color = "#4ade80";
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }, { once: true });
+
+    // Генерація звукового сигналу
+    function playBeep() {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.35);
+
+      gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.35);
+    }
+
+    // Відправка сигналу в базу при натисканні кнопки
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      set(signalRef, Date.now());
+    });
+
+    // Прослуховування змін у базі в реальному часі
+    onValue(signalRef, (snapshot) => {
+      const val = snapshot.val();
+      if (isFirstLoad) {
+        isFirstLoad = false;
+        return;
+      }
+      if (val) {
+        playBeep();
+        statusEl.textContent = "Сигнал отримано! (" + new Date(val).toLocaleTimeString() + ")";
+      }
+    });
+  </script>
+</body>
+</html>
